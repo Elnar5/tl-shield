@@ -1,102 +1,60 @@
-# 🛡️ TL Shield — MVP Demo
+# TL Shield: personal inflation and idle-cash protection for Turkish lira savers
 
-Yüksek enflasyona karşı Türk Lirası tasarruflarını **otomatik** koruyan akıllı
-finansal asistan. Bu depo, TEKNOFEST final sunumunda **canlı** gösterilecek
-çalışan MVP'dir.
+TL Shield is a working prototype of a financial assistant that measures **your own** inflation rate from your spending, groups you with similar spenders, forecasts your short-term cash needs, and simulates moving idle cash into inflation-indexed bonds. It was built as the live demo for a TEKNOFEST finalist presentation.
 
----
+> Türkçe sürüm: [README.tr.md](README.tr.md)
 
-## Hızlı başlangıç (laptopta)
+## The idea
+
+Official CPI is one number for everyone, but every household buys a different basket. TL Shield re-weights official category inflation by a person's own spending shares:
+
+$$\pi_{\text{personal}} = \sum_i w_i \, \pi_i$$
+
+where $w_i$ is the person's share of spending in category $i$ and $\pi_i$ is TÜİK's annual inflation for that category. In the demo profile, the official headline is 30.9% while the personal rate is 42.6%, driven mostly by housing and food.
+
+## Four modules
+
+| Module | Method | Output |
+|---|---|---|
+| Personal inflation | Spending-weighted category inflation (formula above) | Personal rate vs official CPI, with each category's contribution |
+| Segment | K-Means (k = 4, `n_init=10`) on spending-share profiles | The spender group a user belongs to |
+| Liquidity forecast | Recurring-payment detection + day-of-week moving average | Cash needed over 30 / 60 / 90 days plus a safety buffer |
+| Auto-invest simulation | Daily compounding of idle cash above the buffer in an inflation-indexed bond; withdrawals when the balance falls below the buffer | Gain vs leaving cash idle |
+
+## Data
+
+- **Inflation data is real:** TÜİK December 2025 CPI bulletin, including category weights (food 24.96%, housing 15.21%, transport 15.34%, …), category annual inflation, and the 30.89% headline.
+- **Personal transactions are synthetic.** Clean public bank-transaction data does not exist in Türkiye, so transactions are generated from real TÜİK spending weights. A real deployment would use open-banking APIs.
+
+## Design decision: a simple, explainable forecaster
+
+The original proposal named ARIMA and LSTM. A per-user history is short and the demo runs on a laptop, so the primary forecaster is deliberately light and explainable (recurring payments + day-of-week averages). LSTM is documented as a growth path once more data exists.
+
+## Limitations
+
+- A personal rate that differs from CPI does not mean CPI is wrong: it measures a different basket.
+- Segments are built on synthetic profiles, so they illustrate the method rather than real customer groups.
+- The forecaster has not yet been backtested against naive or seasonal baselines; prediction intervals are planned.
+
+## Run it
 
 ```bash
-# 1. Sanal ortam (önerilir)
-uv venv
-source .venv/bin/activate
-
-# 2. Bağımlılıklar
+uv venv && source .venv/bin/activate
 uv pip install -r requirements.txt
-
-# 3. Çalıştır
-uv run streamlit run app.py
+streamlit run app.py
 ```
 
-Tarayıcıda otomatik açılır (`http://localhost:8501`). Açılmazsa terminaldeki
-linke tıklayın.
+Opens at `http://localhost:8501`. No internet connection is needed: all data is local.
 
-> **Demo öncesi:** Bir kez `streamlit run app.py` çalıştırıp ekranların
-> yüklendiğinden emin olun. Sunumda internet **gerekmez** — tüm veri yereldir.
-
----
-
-## Ne gösteriyor (4 modül)
-
-| Modül | Ne yapar | Demo'daki etki |
-|---|---|---|
-| **Kişisel Enflasyon** | π_kişisel = Σ(wᵢ × πᵢ) — sizin sepetinize göre gerçek enflasyon | "Resmî %30,9 ama SİZİN %42,6" — ana farklılaştırıcı |
-| **Segment** | K-Means ile harcama davranışı kümeleme | "Siz 'Şehirli Kiracı Aile' grubundasınız" |
-| **Likidite Tahmini** | Tekrarlayan ödeme tespiti + haftalık desenli tahmin | 30/60/90 gün nakit ihtiyacı + güvenli tampon |
-| **Otomatik Yatırım** | Atıl nakdi enflasyona endeksli tahvile yönlendirme simülasyonu | "TL Shield size ₺X kazandırdı" sayacı |
-
----
-
-## Veri şeffaflığı (jüri bunu sorar — hazır olun)
-
-- **Enflasyon verisi GERÇEKTİR.** TÜİK Aralık 2025 TÜFE bülteni: kategori
-  ağırlıkları (gıda %24,96, konut %15,21, ulaştırma %15,34...) ve yıllık
-  kategori enflasyonları (konut %49,45, gıda %28,31, ulaştırma %28,44...).
-  Genel manşet: %30,89.
-- **Kişisel işlemler SENTETİKTİR.** Türkiye'de temiz, kamuya açık bireysel
-  banka işlem verisi bulunmaz. İşlemleri, **gerçek TÜİK harcama
-  ağırlıklarıyla tohumlanmış** bir üreticiyle üretiyoruz. Gerçek dağıtımda
-  bu veri, açık-bankacılık API'si ile gelir.
-
-Bu duruşu savunun: "Enflasyon temelimiz resmî ve doğrulanabilir; sadece
-demo için bireysel işlemleri sentetik ürettik çünkü gerçek banka verisi
-BDDK lisansı gerektirir."
-
----
-
-## Mimari
+## Project structure
 
 ```
 tlshield/
-  data.py     → GERÇEK TÜİK sabitleri + sentetik işlem üreticisi
-  engine.py   → 4 yetenek: kişisel enflasyon, segment, likidite, yatırım
-app.py        → Streamlit canlı demo arayüzü
+  data.py     TÜİK constants and the synthetic transaction generator
+  engine.py   personal inflation, segmentation, liquidity forecast, investment simulation
+app.py        Streamlit interface
 ```
 
----
+## Licence
 
-## Önemli mühendislik kararı (rapordan bilinçli sapma)
-
-Ön değerlendirme raporunda **ARIMA + LSTM** vaat edilmişti. Canlı demo bir
-laptopta çalışacağı ve kullanıcı başına uzun geçmiş bulunmadığı için,
-**birincil tahminci olarak hafif ve açıklanabilir bir model** seçtik
-(tekrarlayan ödeme tespiti + haftanın gününe göre hareketli ortalama).
-LSTM, veri ölçeklendiğinde devreye girecek **belgelenmiş büyüme yolu**
-olarak konumlandırıldı.
-
-**Neden bu güçlü bir hikâye:** Jüri "neden bu model?" diye sorar.
-"Her kısıt için doğru aracı seçtik; tahminlerimiz açıklanabilir ve anında
-çalışır, LSTM'e geçiş yolu da hazır" cevabı, mühendislik olgunluğu gösterir.
-Bu, ön değerlendirmede en çok puan kaybeden **Yöntem** bölümünü güçlendirir.
-
----
-
-## Sunum akışı önerisi (3 dakika)
-
-1. **Aç:** "Resmî enflasyon herkes için aynı. Sizinki değil." (açılış ekranı)
-2. **Bağla:** "Şehirli Kiracı Aile" profilini seç → Hesabı bağla.
-3. **Vur:** Kişisel Enflasyon sekmesi — "%30,9 değil, SİZİN %42,6'nız."
-   Farkın nereden geldiğini (konut, gıda) tabloda göster.
-4. **Bağla:** Segment → "Sistem sizi otomatik tanıdı."
-5. **Güven:** Likidite Tahmini → "Paranızı bağlarken nakitsiz kalmazsınız."
-6. **Kapat:** Otomatik Yatırım → kazanç sayacını göster. "Sıfır işlemle."
-
----
-
-## Sorun giderme
-
-- `streamlit: command not found` → `uv pip install -r requirements.txt` tekrar.
-- Port meşgul → `streamlit run app.py --server.port 8502`.
-- Grafik görünmüyor → tarayıcıyı yenile (F5).
+MIT
